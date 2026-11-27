@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Grove Road Planner</title>
+<meta name="description" content="Move the walls, doors and machines around and send your plan to the group.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a drafting board. Toolbar on top, the plan in the middle, the selected thing's settings beside it. */
+:root {
+  --bg: #f3f6fa; --panel: #ffffff; --fg: #12233d; --muted: #5b6b82; --line: #d5dde8;
+  --accent: #1565c0; --accent-soft: #e3eefb;
+  --floor: #fbfcfe; --grid: #e6ecf3; --grid2: #d3dce8; --wall: #12233d; --gap: #fbfcfe;
+  --window: #4ea3ea; --door: #2e7d32; --sel: #f57c00;
+  --wash: #cfe4fb; --wash-s: #1565c0; --dry: #ffe3c2; --dry-s: #d35400;
+  --furn: #e6f4e8; --furn-s: #2e7d32; --vend: #fff6bf; --vend-s: #9a8a00;
+  --seat: #f2e6f7; --seat-s: #7b1fa2; --other: #eef1f4; --other-s: #78909c;
+  --room: #7d8ea6;
+  --f-body: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --f-head: "Space Grotesk", "Inter", -apple-system, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1622; --panel: #162131; --fg: #e6edf6; --muted: #9fb0c6; --line: #2a3a50;
+  --accent: #5aa7f0; --accent-soft: #1d3350;
+  --floor: #111b28; --grid: #1a2636; --grid2: #243449; --wall: #dfe7f2; --gap: #111b28;
+  --window: #5fb4ff; --door: #63c56a; --sel: #ffa040;
+  --wash: #1d3a5e; --wash-s: #6db3ff; --dry: #4a3018; --dry-s: #ff9a4a;
+  --furn: #1c3a24; --furn-s: #6fcf78; --vend: #3d3a12; --vend-s: #e0d050;
+  --seat: #3a2346; --seat-s: #cf8be8; --other: #233042; --other-s: #9fb0c6;
+  --room: #8fa2bb; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1622; --panel: #162131; --fg: #e6edf6; --muted: #9fb0c6; --line: #2a3a50;
+  --accent: #5aa7f0; --accent-soft: #1d3350;
+  --floor: #111b28; --grid: #1a2636; --grid2: #243449; --wall: #dfe7f2; --gap: #111b28;
+  --window: #5fb4ff; --door: #63c56a; --sel: #ffa040;
+  --wash: #1d3a5e; --wash-s: #6db3ff; --dry: #4a3018; --dry-s: #ff9a4a;
+  --furn: #1c3a24; --furn-s: #6fcf78; --vend: #3d3a12; --vend-s: #e0d050;
+  --seat: #3a2346; --seat-s: #cf8be8; --other: #233042; --other-s: #9fb0c6;
+  --room: #8fa2bb; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.turn { display: none; }
+@media (max-width: 600px) and (orientation: portrait) { .turn { display: block; } }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 14px; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 14px 24px; }
+h1 { font-family: var(--f-head); font-size: 22px; margin: 0; text-wrap: balance; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.sub { color: var(--muted); font-size: 13px; }
+.status { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.status.warn { background: #fff3cd; color: #7a5b00; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tools .grp { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 8px; border-right: 1px solid var(--line); }
+.tools .grp:last-child { border-right: 0; }
+button { font: inherit; font-size: 13px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.danger { color: #c62828; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; overflow-x: auto; }
+svg#plan { width: 100%; min-width: 0; height: auto; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.side { display: grid; gap: 12px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.card h2 { font-family: var(--f-head); font-size: 15px; margin: 0 0 8px; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fields label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.fields label.full { grid-column: 1 / -1; }
+input, select, textarea { font: inherit; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; width: 100%; min-width: 0; }
+textarea { min-height: 90px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
+.counts { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.counts b { text-align: right; }
+.help { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 10px 0 0; max-width: 75ch; }
+/* SVG */
+.floor { fill: var(--floor); }
+.g1 { stroke: var(--grid); stroke-width: 0.012; }
+.g2 { stroke: var(--grid2); stroke-width: 0.016; }
+.ruler { fill: var(--muted); font-size: 0.22px; font-family: var(--f-body); }
+.wall { stroke: var(--wall); stroke-linecap: square; }
+.gap { stroke: var(--gap); stroke-linecap: butt; }
+.win { stroke: var(--window); stroke-width: 0.09; }
+.winl { stroke: var(--window); stroke-width: 0.02; }
+.dr { stroke: var(--door); stroke-width: 0.05; fill: none; }
+.dra { stroke: var(--door); stroke-width: 0.02; fill: none; stroke-dasharray: 0.06 0.05; }
+.box { stroke-width: 0.03; }
+.k-washer { fill: var(--wash); stroke: var(--wash-s); }
+.k-dryer, .k-dryerstack { fill: var(--dry); stroke: var(--dry-s); }
+.k-table { fill: var(--furn); stroke: var(--furn-s); }
+.k-seat { fill: var(--seat); stroke: var(--seat-s); }
+.k-vending, .k-kiosk { fill: var(--vend); stroke: var(--vend-s); }
+.k-other { fill: var(--other); stroke: var(--other-s); }
+.bl { fill: var(--fg); font-size: 0.2px; font-weight: 700; font-family: var(--f-body); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.bs { fill: var(--muted); font-size: 0.14px; font-family: var(--f-body); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.room { fill: var(--room); font-size: 0.26px; font-weight: 600; font-family: var(--f-head); text-anchor: middle; dominant-baseline: middle; letter-spacing: 0.01px; }
+.hit { stroke: transparent; fill: transparent; cursor: move; }
+.selbox { fill: none; stroke: var(--sel); stroke-width: 0.035; stroke-dasharray: 0.12 0.07; pointer-events: none; }
+.handle { fill: var(--panel); stroke: var(--sel); stroke-width: 0.04; cursor: grab; }
+.dim { fill: var(--sel); font-size: 0.2px; font-weight: 700; font-family: var(--f-body); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--floor); stroke-width: 0.06px; }
+.drawing .floor, .drawing .hit { cursor: crosshair; }
+.boardwrap { display: grid; gap: 8px; min-width: 0; }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--accent-soft); color: var(--fg); border: 1px solid var(--accent); border-radius: 10px; padding: 8px 12px; font-weight: 600; font-size: 13px; }
+.readonly .hit { cursor: default; }
+.readonly #p-hint { visibility: hidden; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Grove Road Planner</h1>
+  <span class="sub">28 Grove Road, Mayfield, Blenheim · the building as it is today · about 15.2 × 6.5 m inside · 1 square = 0.5 m</span>
+  <span class="status" id="status">Loading…</span>
+</div>
+
+<div class="tools" role="toolbar" aria-label="Add things to the plan">
+  <div class="grp">
+    <button id="t-wall" type="button" title="Drag on the plan to draw a wall">✏︎ Draw wall</button>
+    <button data-add="door" type="button">Door</button>
+    <button data-add="sliding" type="button">Sliding door</button>
+    <button data-add="double" type="button">Double doors</button>
+    <button data-add="opening" type="button">Opening</button>
+    <button data-add="window" type="button">Window</button>
+    <button data-add="room" type="button">Room name</button>
+  </div>
+  <div class="grp">
+    <button data-add="w8" type="button"><i class="sw k-washer" style="background:var(--wash);border-color:var(--wash-s)"></i>Washer 8 kg</button>
+    <button data-add="w18" type="button"><i class="sw" style="background:var(--wash);border-color:var(--wash-s)"></i>Washer 18 kg</button>
+    <button data-add="w28" type="button"><i class="sw" style="background:var(--wash);border-color:var(--wash-s)"></i>Washer 28 kg</button>
+    <button data-add="d14" type="button"><i class="sw" style="background:var(--dry);border-color:var(--dry-s)"></i>Dryer 2 × 14 kg</button>
+    <button data-add="d21" type="button"><i class="sw" style="background:var(--dry);border-color:var(--dry-s)"></i>Dryer 21 kg</button>
+    <button data-add="d34" type="button"><i class="sw" style="background:var(--dry);border-color:var(--dry-s)"></i>Dryer 34 kg</button>
+  </div>
+  <div class="grp">
+    <button data-add="table" type="button">Folding table</button>
+    <button data-add="seat" type="button">Seats</button>
+    <button data-add="vending" type="button">Vending</button>
+    <button data-add="kiosk" type="button">Touchscreen</button>
+    <button data-add="other" type="button">Other box</button>
+  </div>
+  <div class="grp">
+    <button id="t-undo" type="button">↶ Undo</button>
+    <button id="t-reset" type="button">Start again</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="boardwrap">
+  <div class="banner" id="banner" hidden><span id="banner-t"></span><span class="row" style="margin:0"><button id="b-copy" type="button">Copy into my plan</button><button id="b-back" type="button">Back to my plan</button></span></div>
+  <p class="hint turn">Tip: turn your phone sideways to make the plan bigger.</p>
+  <div class="board"><svg id="plan" viewBox="-0.9 -1.0 17.0 8.5" aria-label="Floor plan of 28 Grove Road. Drag things to move them."></svg></div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <h2>Your name</h2>
+      <label class="hint" for="author">Put your name so everyone knows whose plan this is.</label>
+      <input id="author" type="text" maxlength="60" placeholder="For example: Robert" style="margin-top:6px">
+    </div>
+    <div class="card" id="send-top">
+      <h2>When you're done</h2>
+      <p class="hint">Press the button, then pick the WASH &amp; WHIRL group chat. It sends a picture of your plan and a link. Tapping the link opens a copy of your plan that others can change. Your plan stays the same.</p>
+      <div class="row"><button id="code-copy" type="button" class="on">Send my plan to the group</button><button id="link-copy" type="button">Copy the link only</button></div>
+      <textarea id="code-out" readonly hidden aria-label="Link to your plan" style="margin-top:8px;min-height:60px"></textarea>
+      <p class="hint" id="code-msg2" role="status" style="margin-top:6px"></p>
+    </div>
+    <div class="card" id="others-card" hidden>
+      <h2>Everyone's plans</h2>
+      <label class="hint" for="pick">Each person has their own plan. Pick one to look at it. You can copy someone's plan into yours.</label>
+      <div class="row"><select id="pick" style="flex:1"></select><button id="refresh" type="button">Refresh</button></div>
+    </div>
+    <div class="card" id="props">
+      <h2 id="p-title">Nothing selected</h2>
+      <p class="hint" id="p-hint">Tap a wall, door, window or machine to move it. Drag the orange dots to stretch it.</p>
+      <div id="p-body" hidden></div>
+    </div>
+    <div class="card">
+      <h2>Machines on the plan</h2>
+      <div class="counts" id="counts"></div>
+    </div>
+    <div class="card">
+      <h2>Notes for Claude</h2>
+      <label class="hint" for="notes">Write what you want changed or what you're not sure about. Claude reads this with the plan.</label>
+      <textarea id="notes" placeholder="For example: the meeting room needs a window. Can we fit 2 more dryers?"></textarea>
+    </div>
+    <div class="card">
+      <h2>Look at someone's plan</h2>
+      <label class="hint" for="code-in">Usually you just tap someone's link in the group chat. If that doesn't work, copy their link (or an old code starting with WW1:) and paste it here.</label>
+      <textarea id="code-in" style="min-height:60px;margin-top:4px" placeholder="https://… or WW1:…"></textarea>
+      <div class="row"><button id="code-load" type="button">Show this plan</button></div>
+      <p class="hint" id="code-msg" role="status" style="margin-top:6px"></p>
+    </div>
+    <div class="card" id="confirm" hidden>
+      <h2>Start again?</h2>
+      <p class="hint">This puts back the building as it is today and loses your changes.</p>
+      <div class="row"><button class="danger" id="c-yes" type="button">Yes, start again</button><button id="c-no" type="button">Keep my plan</button></div>
+    </div>
+  </div>
+</div>
+<p class="help"><b>How to use it.</b> Drag anything to move it. Things snap to 5 cm. Tap a thing to see its size and change the numbers, turn it, copy it or delete it. To draw a wall, press Draw wall, then drag on the plan. Keyboard: arrow keys nudge, R turns, Delete removes, Cmd+Z undoes. Your plan saves by itself on this phone or computer. When you're done, press Send my plan to the group. When someone sends you their plan, tap their link to open a copy you can change.</p>
+
+<script>
+(() => {
+const W = 15.2, H = 6.5, SNAP = 0.05, DOC = "plans/grove-road";
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("plan");
+const statusEl = document.getElementById("status");
+const notesEl = document.getElementById("notes");
+
+const PRESETS = {
+  w8: { type: "box", kind: "washer", w: 0.7, h: 1.0, label: "W", sub: "8 kg" },
+  w18: { type: "box", kind: "washer", w: 0.8, h: 1.05, label: "W", sub: "18 kg" },
+  w28: { type: "box", kind: "washer", w: 0.9, h: 1.1, label: "W", sub: "28 kg" },
+  d14: { type: "box", kind: "dryerstack", w: 0.8, h: 1.15, label: "D", sub: "2 × 14 kg" },
+  d21: { type: "box", kind: "dryer", w: 0.9, h: 1.2, label: "D", sub: "21 kg" },
+  d34: { type: "box", kind: "dryer", w: 1.0, h: 1.35, label: "D", sub: "34 kg" },
+  table: { type: "box", kind: "table", w: 1.8, h: 0.75, label: "Folding table", sub: "" },
+  seat: { type: "box", kind: "seat", w: 2.0, h: 0.6, label: "Seats", sub: "" },
+  vending: { type: "box", kind: "vending", w: 0.9, h: 0.9, label: "Vending", sub: "" },
+  kiosk: { type: "box", kind: "kiosk", w: 0.7, h: 0.5, label: "Touch", sub: "screen" },
+  other: { type: "box", kind: "other", w: 1.0, h: 1.0, label: "Box", sub: "" },
+  door: { type: "door", kind: "hinged", len: 0.85 },
+  sliding: { type: "door", kind: "sliding", len: 1.8 },
+  double: { type: "door", kind: "double", len: 1.6 },
+  opening: { type: "door", kind: "opening", len: 1.0 },
+  window: { type: "window", len: 1.5 },
+  room: { type: "room", text: "Room" },
+};
+const KIND_NAMES = { washer: "Washer", dryer: "Dryer", dryerstack: "Stacked dryers", table: "Folding table", seat: "Seats", vending: "Vending machine", kiosk: "Touchscreen", other: "Box" };
+const DOOR_NAMES = { hinged: "Door", sliding: "Sliding door", double: "Double doors", opening: "Opening (no door)" };
+
+let uid = 1; const nid = () => "i" + (uid++) + Math.random().toString(36).slice(2, 6);
+
+// The building as it is now, measured from the agent's floor plan (99.79 m2). No machines yet: everyone adds their own.
+const BASE = "asis2";
+function startPlan() {
+  const it = [];
+  const wall = (x1, y1, x2, y2, t = 0.12) => it.push({ id: nid(), type: "wall", x1, y1, x2, y2, t });
+  const door = (kind, x, y, len, angle, flip = 1) => it.push({ id: nid(), type: "door", kind, x, y, len, angle, flip });
+  const win = (x, y, len, angle) => it.push({ id: nid(), type: "window", x, y, len, angle });
+  const room = (text, x, y) => it.push({ id: nid(), type: "room", text, x, y });
+  // Outside walls
+  wall(0, 0, W, 0, 0.2); wall(W, 0, W, H, 0.2); wall(W, H, 0, H, 0.2); wall(0, H, 0, 0, 0.2);
+  // Inside walls
+  wall(3.0, 0, 3.0, H);              // conference room and storage room / office and hallways
+  wall(6.71, 0, 6.71, 3.09);         // office / commercial space
+  wall(3.0, 3.09, 6.71, 3.09);       // office / front hallway
+  wall(0, 4.15, 12.87, 4.15);        // long wall: front rooms / back rooms
+  wall(6.71, 4.15, 6.71, H);         // back hallway / staffroom
+  wall(12.87, 4.15, 12.87, H);       // staffroom / bathroom
+  wall(12.87, 4.36, W, 4.36);        // commercial space / bathroom
+  wall(13.86, 5.49, W, 5.49);        // toilet
+  wall(13.86, 5.49, 13.86, H);       // toilet
+  // Windows
+  win(1.27, 0, 1.06, 0); win(5.55, 0, 0.64, 0); win(7.87, 0, 3.0, 0); win(11.12, 0, 2.98, 0);
+  win(W, 0.08, 3.0, 90);             // far end wall
+  win(W, 4.64, 0.5, 90); win(W, 5.7, 0.57, 90);  // bathroom
+  win(9.25, 4.15, 1.14, 0);          // inside window, staffroom to commercial space
+  // Outside doors
+  door("double", 4.17, H, 1.69, 0, 1);    // double doors at the back
+  door("hinged", W, 3.34, 0.85, 90, 1);   // side door, far end
+  // Inside doors
+  door("hinged", 3.0, 3.3, 0.7, 90, 1);     // conference room
+  door("hinged", 6.71, 2.2, 0.78, 90, 1);   // office
+  door("hinged", 3.14, 4.15, 0.74, 0, 1);   // between the two hallways
+  door("hinged", 3.0, 5.0, 0.75, 90, 1);    // storage room
+  door("hinged", 6.71, 4.3, 0.8, 90, -1);   // staffroom from the back hallway
+  door("hinged", 11.65, 4.15, 0.75, 0, 1);  // staffroom from the commercial space
+  door("hinged", 13.07, 4.36, 0.73, 0, 1);  // bathroom
+  door("hinged", 13.86, 5.62, 0.8, 90, 1);  // toilet
+  room("Conference room", 1.5, 2.1); room("Office", 4.85, 1.55); room("Commercial space", 10.9, 2.1);
+  room("Hallway", 4.85, 3.62); room("Storage room", 1.5, 5.3); room("Hallway", 4.85, 5.3);
+  room("Staffroom", 9.8, 5.3); room("Bathroom", 14.45, 4.95);
+  return { v: 1, base: BASE, items: it, notes: "" };
+}
+
+let plan = startPlan();
+let selId = null, drawMode = false, undoStack = [];
+const snap = v => Math.round(v / SNAP) * SNAP;
+const r2 = v => Math.round(v * 100) / 100;
+const byId = id => plan.items.find(i => i.id === id);
+function pushUndo() { undoStack.push(JSON.stringify(plan)); if (undoStack.length > 60) undoStack.shift(); }
+
+// ---------- saving ----------
+let db = null, myId = null, saveTimer = null, saving = false, pending = false;
+let myPlan = plan, viewing = null, others = [];
+function setStatus(t, warn) { statusEl.textContent = t; statusEl.classList.toggle("warn", !!warn); }
+function localSave() { try { localStorage.setItem("grove-plan-2", JSON.stringify(myPlan)); } catch (e) {} }
+function scheduleSave() {
+  if (viewing) return;
+  localSave();
+  clearTimeout(saveTimer);
+  setStatus("Saving…");
+  saveTimer = setTimeout(doSave, 900);
+}
+async function doSave() {
+  if (!db) { setStatus("Saved on this device", false); return; }
+  if (saving) { pending = true; return; }
+  saving = true;
+  try { await db.doc("plans/" + myId).set({ plan: JSON.parse(JSON.stringify(myPlan)), savedAt: Date.now() }); setStatus("Saved"); }
+  catch (e) { setStatus(e && e.code === "invalid_argument" ? "View only: changes not saved" : "Not saved. Will try again on your next change", true); }
+  saving = false;
+  if (pending) { pending = false; doSave(); }
+}
+function setMine(p) { myPlan = p; if (!viewing) plan = myPlan; }
+async function load() {
+  try { const s = localStorage.getItem("grove-plan-2"); if (s) { const p = cleanPlan(JSON.parse(s)); if (p && p.base === BASE) setMine(p); } } catch (e) {}
+  render(); renderPick();
+  if (!(window.claude && window.claude.use)) { setStatus("Saved on this device", false); openFromLink(); return; }
+  const timer = setTimeout(() => { if (!myId) setStatus("Saved on this device", false); }, 10000);
+  try {
+    const use = window.claude && window.claude.use;
+    db = use ? await window.claude.use("db") : null;
+    const user = use ? await window.claude.use("user") : null;
+    myId = user ? await user.id() : null;
+    clearTimeout(timer);
+    if (!db || !myId) { db = null; setStatus("Saved on this device", false); openFromLink(); return; }
+    const snapDoc = await db.doc("plans/" + myId).get();
+    if (snapDoc.exists) { const d = snapDoc.data(); const p = d && cleanPlan(d.plan); if (p && p.base === BASE) setMine(p); }
+    setStatus("Saved");
+    document.getElementById("others-card").hidden = false;
+    render(); renderProps();
+    refreshList();
+    openFromLink();
+  } catch (e) { clearTimeout(timer); db = null; setStatus("Saved on this device", false); openFromLink(); }
+}
+
+// ---------- other people's plans ----------
+const NUMS = ["x", "y", "w", "h", "x1", "y1", "x2", "y2", "t", "len", "angle", "flip"];
+function cleanPlan(p) {
+  if (!p || !Array.isArray(p.items)) return null;
+  const items = [];
+  for (const o of p.items.slice(0, 400)) {
+    if (!o || !["wall", "door", "window", "box", "room"].includes(o.type)) continue;
+    const c = { id: String(o.id || nid()).slice(0, 40), type: o.type };
+    for (const k of NUMS) if (o[k] != null) { const n = Number(o[k]); if (isFinite(n)) c[k] = n; }
+    if (o.type === "box") { c.kind = KIND_NAMES[o.kind] ? o.kind : "other"; c.label = String(o.label || "").slice(0, 40); c.sub = String(o.sub || "").slice(0, 40); }
+    if (o.type === "door") c.kind = DOOR_NAMES[o.kind] ? o.kind : "hinged";
+    if (o.type === "room") c.text = String(o.text || "").slice(0, 40);
+    items.push(c);
+  }
+  return { v: 1, base: p.base === BASE ? BASE : "", items, notes: String(p.notes || "").slice(0, 4000), author: String(p.author || "").slice(0, 60) };
+}
+const pick = document.getElementById("pick"), banner = document.getElementById("banner"), bannerT = document.getElementById("banner-t");
+function renderPick() {
+  pick.textContent = "";
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; pick.append(o); };
+  add("mine", "My plan" + (myPlan.author ? " (" + myPlan.author + ")" : ""));
+  others.forEach((o, i) => add("o" + i, (o.plan.author || "Someone without a name") + "'s plan"));
+  if (viewing && viewing.code) add("code", "Plan from a code");
+  pick.value = !viewing ? "mine" : viewing.code ? "code" : "o" + others.indexOf(viewing);
+  if (!pick.value) pick.value = "mine";
+}
+async function refreshList() {
+  if (!db) { renderPick(); return; }
+  try {
+    const qs = await db.collection("plans").get();
+    others = qs.docs.filter(d => d.exists && d.id !== myId && d.id !== "grove-road").map(d => { const data = d.data() || {}; return { id: d.id, plan: cleanPlan(data.plan), savedAt: data.savedAt }; }).filter(o => o.plan && o.plan.base === BASE);
+  } catch (e) {}
+  renderPick();
+}
+function view(v) {
+  viewing = v; selId = null; drawMode = false; document.getElementById("t-wall").classList.remove("on");
+  plan = v ? v.plan : myPlan;
+  banner.hidden = !v;
+  document.body.classList.toggle("readonly", !!v);
+  if (v) bannerT.textContent = v.code ? "You're looking at a plan from a code. You can't change it here." : "You're looking at " + (v.plan.author || "someone") + "'s plan. You can't change it here.";
+  render(); renderProps(); renderPick();
+}
+pick.addEventListener("change", () => {
+  const v = pick.value;
+  if (v === "mine") view(null); else if (v.startsWith("o")) view(others[+v.slice(1)]);
+});
+document.getElementById("refresh").addEventListener("click", refreshList);
+document.getElementById("b-back").addEventListener("click", () => view(null));
+document.getElementById("b-copy").addEventListener("click", () => {
+  if (!viewing) return;
+  const c = JSON.parse(JSON.stringify(viewing.plan));
+  c.author = myPlan.author; c.notes = myPlan.notes; c.base = BASE;
+  undoStack.push(JSON.stringify(myPlan));
+  myPlan = c; view(null); scheduleSave();
+});
+// ---------- sending a plan as a link + picture ----------
+// The whole plan lives in the link after "#p=", squeezed small. Nothing is stored anywhere else.
+const SITE = location.origin + location.pathname;
+const codeMsg = document.getElementById("code-msg"), codeOut = document.getElementById("code-out");
+const codeMsg2 = document.getElementById("code-msg2");
+const b64u = bytes => { let t = ""; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64u = str => { const t = atob(str.replace(/-/g, "+").replace(/_/g, "/")); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
+async function squeeze(bytes, how) {
+  const cs = how === "c" ? new CompressionStream("deflate-raw") : new DecompressionStream("deflate-raw");
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(cs)).arrayBuffer());
+}
+// Short form: [type, numbers..., words...] per item, no ids.
+const TYPES = ["wall", "door", "window", "box", "room"];
+function packPlan(p) {
+  const n = v => Math.round((v || 0) * 100) / 100;
+  const items = p.items.map(o => {
+    if (o.type === "wall") return [0, n(o.x1), n(o.y1), n(o.x2), n(o.y2), n(o.t)];
+    if (o.type === "door") return [1, n(o.x), n(o.y), n(o.len), o.angle === 90 ? 90 : 0, o.flip === -1 ? -1 : 1, o.kind];
+    if (o.type === "window") return [2, n(o.x), n(o.y), n(o.len), o.angle === 90 ? 90 : 0];
+    if (o.type === "box") return [3, n(o.x), n(o.y), n(o.w), n(o.h), n(o.angle), o.kind, o.label, o.sub];
+    return [4, n(o.x), n(o.y), o.text];
+  });
+  return { v: 2, b: p.base, a: p.author || "", n: p.notes || "", i: items };
+}
+function unpackPlan(q) {
+  if (!q || q.v !== 2 || !Array.isArray(q.i)) return null;
+  const items = q.i.map(r => {
+    const type = TYPES[r[0]];
+    if (type === "wall") return { type, x1: r[1], y1: r[2], x2: r[3], y2: r[4], t: r[5] };
+    if (type === "door") return { type, x: r[1], y: r[2], len: r[3], angle: r[4], flip: r[5], kind: r[6] };
+    if (type === "window") return { type, x: r[1], y: r[2], len: r[3], angle: r[4] };
+    if (type === "box") return { type, x: r[1], y: r[2], w: r[3], h: r[4], angle: r[5], kind: r[6], label: r[7], sub: r[8] };
+    if (type === "room") return { type, x: r[1], y: r[2], text: r[3] };
+    return null;
+  }).filter(Boolean);
+  return cleanPlan({ base: q.b, author: q.a, notes: q.n, items });
+}
+async function planLink(p) {
+  const raw = new TextEncoder().encode(JSON.stringify(packPlan(p)));
+  try { return SITE + "#p=z" + b64u(await squeeze(raw, "c")); } catch (e) { return SITE + "#p=j" + b64u(raw); }
+}
+async function planFromText(text) {
+  const t = String(text || "").replace(/\s+/g, "");
+  const m = t.match(/#p=([zj])([A-Za-z0-9_-]+)/);
+  if (m) {
+    let bytes = unb64u(m[2]);
+    if (m[1] === "z") bytes = await squeeze(bytes, "d");
+    return unpackPlan(JSON.parse(new TextDecoder().decode(bytes)));
+  }
+  const i = t.indexOf("WW1:");
+  if (i >= 0) return cleanPlan(JSON.parse(decodeURIComponent(escape(atob(t.slice(i + 4))))));
+  return null;
+}
+// A picture of the plan, always in light colours, without the orange selection marks.
+async function planPicture(p, who) {
+  const keepSel = selId, keepPlan = plan, keepDraw = drawMode, root = document.documentElement, keepTheme = root.getAttribute("data-theme");
+  selId = null; drawMode = false; plan = p; root.setAttribute("data-theme", "light"); render();
+  const clone = svg.cloneNode(true), live = svg.querySelectorAll("*"), copies = clone.querySelectorAll("*");
+  const PROPS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "opacity", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline", "letter-spacing", "paint-order"];
+  live.forEach((e, k) => { const cs = getComputedStyle(e); copies[k].setAttribute("style", PROPS.map(pr => pr + ":" + cs.getPropertyValue(pr)).join(";")); copies[k].removeAttribute("class"); });
+  if (keepTheme == null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", keepTheme);
+  plan = keepPlan; selId = keepSel; drawMode = keepDraw; render();
+  clone.querySelectorAll("[style*='transparent']").forEach(e => e.remove());
+  const vb = svg.viewBox.baseVal, scale = 110, top = 70;
+  const cw = Math.round(vb.width * scale), ch = Math.round(vb.height * scale) + top;
+  clone.setAttribute("width", cw); clone.setAttribute("height", ch - top);
+  clone.setAttribute("xmlns", NS);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+    const g = c.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, cw, ch);
+    g.fillStyle = "#12233d"; g.font = "700 34px Inter, -apple-system, Arial, sans-serif";
+    g.fillText("Grove Road plan" + (who ? " from " + who : ""), 30, 48);
+    g.drawImage(img, 0, top);
+    return await new Promise(res => c.toBlob(res, "image/png"));
+  } finally { URL.revokeObjectURL(url); }
+}
+function showLinkBox(text, msg) { codeOut.value = text; codeOut.hidden = false; codeOut.focus(); codeOut.select(); codeMsg2.textContent = msg; }
+document.getElementById("code-copy").addEventListener("click", async () => {
+  const who = (myPlan.author || "").trim();
+  const link = await planLink(myPlan);
+  const text = "Grove Road plan" + (who ? " from " + who : "") + ". Tap the link to open it and make your own changes:\n" + link;
+  codeOut.hidden = true;
+  codeMsg2.textContent = who ? "" : "Tip: put your name in the Your name box, so everyone knows whose plan it is.";
+  if (navigator.share) {
+    let pic = null; try { const blob = await planPicture(myPlan, who); if (blob) pic = new File([blob], "Grove Road plan" + (who ? " - " + who : "") + ".png", { type: "image/png" }); } catch (e) {}
+    const withPic = pic && navigator.canShare && navigator.canShare({ files: [pic], text }) ? { files: [pic], text } : { text };
+    try { await navigator.share(withPic); codeMsg2.textContent = "Sent. If the link didn't show up in the chat, press Copy the link only and paste it in too."; return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text); codeMsg2.textContent = "Copied. Now open the group chat, press and hold in the message box, and choose Paste."; return; } catch (e) {}
+  showLinkBox(text, "Copy everything in the box above, then paste it in the group chat.");
+});
+document.getElementById("link-copy").addEventListener("click", async () => {
+  const link = await planLink(myPlan);
+  try { await navigator.clipboard.writeText(link); codeOut.hidden = true; codeMsg2.textContent = "Link copied. Paste it in the group chat."; }
+  catch (e) { showLinkBox(link, "Copy the link in the box above, then paste it in the group chat."); }
+});
+function hasOwnWork() { try { return !!localStorage.getItem("grove-plan-2"); } catch (e) { return false; } }
+function showShared(p, how) {
+  const who = p.author || "someone";
+  if (!hasOwnWork()) {
+    // First time here: the shared plan becomes their own copy straight away.
+    const c = JSON.parse(JSON.stringify(p)); c.author = ""; c.notes = p.notes || ""; c.base = BASE;
+    myPlan = c; view(null); localSave();
+    setStatus("This is your copy of " + who + "'s plan. " + (p.author ? p.author + "'s" : "Their") + " plan won't change.", false);
+    return;
+  }
+  view({ code: true, plan: p });
+  bannerT.textContent = "You're looking at " + who + "'s plan. Press Copy into my plan to change it. " + (p.author ? p.author + "'s" : "Their") + " plan won't change.";
+  if (how) codeMsg.textContent = how;
+}
+async function openFromLink() {
+  if (!/#p=/.test(location.hash)) return;
+  let p = null; try { p = await planFromText(location.hash); } catch (e) {}
+  try { history.replaceState(null, "", SITE); } catch (e) {}
+  if (!p || p.base !== BASE) { setStatus("That link didn't work. Ask them to send it again.", true); return; }
+  showShared(p);
+}
+document.getElementById("code-load").addEventListener("click", async () => {
+  let p = null; try { p = await planFromText(document.getElementById("code-in").value); } catch (e) {}
+  if (!p) { codeMsg.textContent = "That didn't work. Check you copied all of it."; return; }
+  view({ code: true, plan: p });
+  codeMsg.textContent = "Showing the plan. Press Copy into my plan to change it.";
+});
+window.addEventListener("hashchange", openFromLink);
+
+// ---------- drawing ----------
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function dirOf(o) { return o.angle === 90 ? [0, 1] : [1, 0]; }
+
+function render() {
+  svg.textContent = "";
+  svg.classList.toggle("drawing", drawMode);
+  const bg = el("g", {}, svg);
+  el("rect", { x: 0, y: 0, width: W, height: H, class: "floor", "data-bg": "1" }, bg);
+  for (let x = 0; x <= W + 0.001; x += 0.5) el("line", { x1: x, y1: 0, x2: x, y2: H, class: Math.abs(x % 1) < 0.01 ? "g2" : "g1" }, bg);
+  for (let y = 0; y <= H + 0.001; y += 0.5) el("line", { x1: 0, y1: y, x2: W, y2: y, class: Math.abs(y % 1) < 0.01 ? "g2" : "g1" }, bg);
+  for (let x = 0; x <= 15; x++) { const t = el("text", { x, y: -0.35, class: "ruler", "text-anchor": "middle" }, bg); t.textContent = x + " m"; }
+  for (let y = 0; y <= 6; y++) { const t = el("text", { x: -0.35, y: y + 0.07, class: "ruler", "text-anchor": "end" }, bg); t.textContent = y; }
+
+  const layers = { room: el("g", {}, svg), box: el("g", {}, svg), wall: el("g", {}, svg), win: el("g", {}, svg), door: el("g", {}, svg), hit: el("g", {}, svg), sel: el("g", {}, svg) };
+  const ordered = [...plan.items];
+  for (const o of ordered) {
+    if (o.type === "room") {
+      const t = el("text", { x: o.x, y: o.y, class: "room" }, layers.room); t.textContent = o.text;
+      const bb = { w: Math.max(0.8, o.text.length * 0.15), h: 0.4 };
+      el("rect", { x: o.x - bb.w / 2, y: o.y - bb.h / 2, width: bb.w, height: bb.h, class: "hit", "data-id": o.id }, layers.hit);
+    } else if (o.type === "box") {
+      el("rect", { x: o.x, y: o.y, width: o.w, height: o.h, rx: 0.04, class: "box k-" + o.kind }, layers.box);
+      const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+      if (o.label) { const t = el("text", { x: cx, y: o.sub ? cy - 0.09 : cy, class: "bl" }, layers.box); t.textContent = o.label; if (o.w < 0.75) t.setAttribute("font-size", "0.16px"); }
+      if (o.sub) { const t = el("text", { x: cx, y: cy + 0.13, class: "bs" }, layers.box); t.textContent = o.sub; }
+      el("rect", { x: o.x, y: o.y, width: o.w, height: o.h, class: "hit", "data-id": o.id }, layers.hit);
+    } else if (o.type === "wall") {
+      el("line", { x1: o.x1, y1: o.y1, x2: o.x2, y2: o.y2, class: "wall", "stroke-width": o.t }, layers.wall);
+      el("line", { x1: o.x1, y1: o.y1, x2: o.x2, y2: o.y2, class: "hit", "stroke-width": 0.3, "data-id": o.id, "stroke-linecap": "round" }, layers.hit);
+    } else if (o.type === "window") {
+      const [dx, dy] = dirOf(o), x2 = o.x + dx * o.len, y2 = o.y + dy * o.len;
+      el("line", { x1: o.x, y1: o.y, x2, y2, class: "gap", "stroke-width": 0.22 }, layers.win);
+      el("line", { x1: o.x, y1: o.y, x2, y2, class: "win" }, layers.win);
+      el("line", { x1: o.x, y1: o.y, x2, y2, class: "hit", "stroke-width": 0.3, "data-id": o.id }, layers.hit);
+    } else if (o.type === "door") {
+      drawDoor(o, layers.door);
+      const [dx, dy] = dirOf(o);
+      el("line", { x1: o.x, y1: o.y, x2: o.x + dx * o.len, y2: o.y + dy * o.len, class: "hit", "stroke-width": 0.35, "data-id": o.id }, layers.hit);
+    }
+  }
+  if (drawPreview) el("line", { x1: drawPreview.x1, y1: drawPreview.y1, x2: drawPreview.x2, y2: drawPreview.y2, class: "wall", "stroke-width": 0.1, opacity: 0.6 }, layers.sel);
+  drawSelection(layers.sel);
+  renderCounts();
+  if (document.activeElement !== notesEl) notesEl.value = plan.notes || "";
+  notesEl.readOnly = !!viewing;
+  const au = document.getElementById("author");
+  if (document.activeElement !== au) au.value = myPlan.author || "";
+}
+
+function drawDoor(o, g) {
+  const [dx, dy] = dirOf(o), nx = -dy * (o.flip || 1), ny = dx * (o.flip || 1);
+  const x2 = o.x + dx * o.len, y2 = o.y + dy * o.len;
+  el("line", { x1: o.x, y1: o.y, x2, y2, class: "gap", "stroke-width": 0.24 }, g);
+  const tick = (px, py) => el("line", { x1: px - nx * 0.1, y1: py - ny * 0.1, x2: px + nx * 0.1, y2: py + ny * 0.1, class: "dr", "stroke-width": 0.03 }, g);
+  tick(o.x, o.y); tick(x2, y2);
+  if (o.kind === "hinged") leaf(o.x, o.y, dx, dy, nx, ny, o.len, g);
+  else if (o.kind === "double") { leaf(o.x, o.y, dx, dy, nx, ny, o.len / 2, g); leaf(x2, y2, -dx, -dy, nx, ny, o.len / 2, g); }
+  else if (o.kind === "sliding") {
+    const a = o.len * 0.55;
+    el("line", { x1: o.x + nx * 0.04, y1: o.y + ny * 0.04, x2: o.x + dx * a + nx * 0.04, y2: o.y + dy * a + ny * 0.04, class: "dr" }, g);
+    el("line", { x1: x2 - dx * a - nx * 0.04, y1: y2 - dy * a - ny * 0.04, x2: x2 - nx * 0.04, y2: y2 - ny * 0.04, class: "dr" }, g);
+    const mx = o.x + dx * o.len / 2 + nx * 0.28, my = o.y + dy * o.len / 2 + ny * 0.28;
+    const t = el("text", { x: mx, y: my, class: "bs", fill: "var(--door)" }, g); t.textContent = "sliding";
+  }
+}
+function leaf(px, py, dx, dy, nx, ny, len, g) {
+  const ex = px + nx * len, ey = py + ny * len, ax = px + dx * len, ay = py + dy * len;
+  el("line", { x1: px, y1: py, x2: ex, y2: ey, class: "dr" }, g);
+  const sweep = (dx * ny - dy * nx) > 0 ? 1 : 0;
+  el("path", { d: `M ${ax} ${ay} A ${len} ${len} 0 0 ${sweep} ${ex} ${ey}`, class: "dra" }, g);
+}
+
+function endHandles(o) {
+  if (o.type === "wall") return [["a", o.x1, o.y1], ["b", o.x2, o.y2]];
+  if (o.type === "door" || o.type === "window") { const [dx, dy] = dirOf(o); return [["len", o.x + dx * o.len, o.y + dy * o.len]]; }
+  if (o.type === "box") return [["size", o.x + o.w, o.y + o.h]];
+  return [];
+}
+function drawSelection(g) {
+  const o = byId(selId); if (!o) return;
+  if (o.type === "box") {
+    el("rect", { x: o.x - 0.05, y: o.y - 0.05, width: o.w + 0.1, height: o.h + 0.1, class: "selbox" }, g);
+    const t = el("text", { x: o.x + o.w / 2, y: o.y - 0.12, class: "dim" }, g); t.textContent = `${r2(o.w)} × ${r2(o.h)} m`;
+  } else if (o.type === "wall" || o.type === "door" || o.type === "window") {
+    let x1, y1, x2, y2, len;
+    if (o.type === "wall") { x1 = o.x1; y1 = o.y1; x2 = o.x2; y2 = o.y2; len = Math.hypot(x2 - x1, y2 - y1); }
+    else { const [dx, dy] = dirOf(o); x1 = o.x; y1 = o.y; x2 = o.x + dx * o.len; y2 = o.y + dy * o.len; len = o.len; }
+    el("line", { x1, y1, x2, y2, class: "selbox", "stroke-width": 0.06 }, g);
+    const vert = Math.abs(x2 - x1) < Math.abs(y2 - y1);
+    const t = el("text", { x: (x1 + x2) / 2 + (vert ? 0.45 : 0), y: (y1 + y2) / 2 + (vert ? 0.07 : -0.2), class: "dim" }, g); t.textContent = `${r2(len)} m`;
+  } else if (o.type === "room") {
+    el("rect", { x: o.x - 0.6, y: o.y - 0.22, width: 1.2, height: 0.44, class: "selbox" }, g);
+  }
+  for (const [k, x, y] of endHandles(o)) el("circle", { cx: x, cy: y, r: 0.13, class: "handle", "data-handle": k }, g);
+}
+
+function renderCounts() {
+  const c = { washer: 0, dryers: 0, kg: {} };
+  let w = [], d = [];
+  for (const o of plan.items) if (o.type === "box") {
+    if (o.kind === "washer") w.push(o.sub || "washer");
+    if (o.kind === "dryer") d.push(o.sub || "dryer");
+    if (o.kind === "dryerstack") { d.push("14 kg"); d.push("14 kg"); }
+  }
+  const tally = arr => arr.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {});
+  const box = document.getElementById("counts"); box.textContent = "";
+  const line = (a, b, strong) => { const s = document.createElement("span"); s.textContent = a; const n = document.createElement("b"); n.textContent = b; if (strong) s.style.fontWeight = "700"; box.append(s, n); };
+  const tw = tally(w), td = tally(d);
+  Object.keys(tw).sort().forEach(k => line("Washers " + k, tw[k]));
+  Object.keys(td).sort().forEach(k => line("Dryers " + k, td[k]));
+  line("Total machines", w.length + d.length, true);
+}
+
+// ---------- properties panel ----------
+const pTitle = document.getElementById("p-title"), pHint = document.getElementById("p-hint"), pBody = document.getElementById("p-body");
+function field(label, key, val, opts = {}) {
+  const id = "f-" + key;
+  const lab = document.createElement("label"); if (opts.full) lab.className = "full"; lab.htmlFor = id;
+  lab.append(document.createTextNode(label));
+  let input;
+  if (opts.select) { input = document.createElement("select"); for (const [v, t] of opts.select) { const op = document.createElement("option"); op.value = v; op.textContent = t; input.append(op); } input.value = val; }
+  else { input = document.createElement("input"); input.type = opts.text ? "text" : "number"; if (!opts.text) input.step = "0.05"; input.value = opts.text ? (val || "") : r2(val); }
+  input.id = id;
+  input.addEventListener("change", () => {
+    const o = byId(selId); if (!o) return; pushUndo();
+    let v = input.value; if (!opts.text && !opts.select) { v = parseFloat(v); if (!isFinite(v)) return; if (opts.min != null) v = Math.max(opts.min, v); }
+    if (opts.select && key === "angle") v = +v;
+    o[key] = v; render(); renderProps(); scheduleSave();
+  });
+  lab.append(input); return lab;
+}
+function btn(text, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (cls) b.className = cls; b.addEventListener("click", fn); return b; }
+function renderProps() {
+  const o = byId(selId);
+  pBody.textContent = "";
+  if (!o) { pTitle.textContent = "Nothing selected"; pHint.hidden = false; pBody.hidden = true; return; }
+  pHint.hidden = true; pBody.hidden = false;
+  const f = document.createElement("div"); f.className = "fields";
+  if (o.type === "box") {
+    pTitle.textContent = KIND_NAMES[o.kind] || "Box";
+    f.append(field("Name", "label", o.label, { text: true }), field("Size note", "sub", o.sub, { text: true }),
+      field("Width (m)", "w", o.w, { min: 0.2 }), field("Depth (m)", "h", o.h, { min: 0.2 }),
+      field("From left (m)", "x", o.x), field("From front (m)", "y", o.y),
+      field("Type", "kind", o.kind, { full: true, select: Object.entries(KIND_NAMES) }));
+  } else if (o.type === "wall") {
+    pTitle.textContent = "Wall · " + r2(Math.hypot(o.x2 - o.x1, o.y2 - o.y1)) + " m long";
+    f.append(field("Start, from left", "x1", o.x1), field("Start, from front", "y1", o.y1),
+      field("End, from left", "x2", o.x2), field("End, from front", "y2", o.y2),
+      field("Thickness (m)", "t", o.t, { min: 0.05 }));
+  } else if (o.type === "door") {
+    pTitle.textContent = DOOR_NAMES[o.kind];
+    f.append(field("Kind", "kind", o.kind, { select: Object.entries(DOOR_NAMES) }), field("Width (m)", "len", o.len, { min: 0.3 }),
+      field("From left (m)", "x", o.x), field("From front (m)", "y", o.y),
+      field("Runs", "angle", String(o.angle), { select: [["0", "Left to right"], ["90", "Front to back"]] }));
+  } else if (o.type === "window") {
+    pTitle.textContent = "Window";
+    f.append(field("Width (m)", "len", o.len, { min: 0.3 }), field("Runs", "angle", String(o.angle), { select: [["0", "Left to right"], ["90", "Front to back"]] }),
+      field("From left (m)", "x", o.x), field("From front (m)", "y", o.y));
+  } else if (o.type === "room") {
+    pTitle.textContent = "Room name";
+    f.append(field("Name", "text", o.text, { text: true, full: true }));
+  }
+  pBody.append(f);
+  const row = document.createElement("div"); row.className = "row";
+  if (o.type !== "room") row.append(btn("Turn 90°", rotateSel));
+  if (o.type === "door") row.append(btn("Flip swing", () => { pushUndo(); o.flip = -(o.flip || 1); render(); scheduleSave(); }));
+  row.append(btn("Copy", dupSel), btn("Delete", delSel, "danger"));
+  pBody.append(row);
+}
+function select(id) { selId = id; render(); renderProps(); }
+function rotateSel() {
+  const o = byId(selId); if (!o) return; pushUndo();
+  if (o.type === "box") { const cx = o.x + o.w / 2, cy = o.y + o.h / 2; [o.w, o.h] = [o.h, o.w]; o.x = r2(snap(cx - o.w / 2)); o.y = r2(snap(cy - o.h / 2)); }
+  else if (o.type === "door" || o.type === "window") o.angle = o.angle === 90 ? 0 : 90;
+  else if (o.type === "wall") { const cx = (o.x1 + o.x2) / 2, cy = (o.y1 + o.y2) / 2, hx = (o.x2 - o.x1) / 2, hy = (o.y2 - o.y1) / 2; o.x1 = r2(cx + hy); o.y1 = r2(cy - hx); o.x2 = r2(cx - hy); o.y2 = r2(cy + hx); }
+  render(); renderProps(); scheduleSave();
+}
+function dupSel() {
+  const o = byId(selId); if (!o) return; pushUndo();
+  const c = JSON.parse(JSON.stringify(o)); c.id = nid();
+  if (c.type === "wall") { c.x1 += 0.3; c.x2 += 0.3; c.y1 += 0.3; c.y2 += 0.3; }
+  else if (c.type === "box") { c.x = r2(c.x + c.w + 0.05); }
+  else { c.x += 0.3; c.y += 0.3; }
+  plan.items.push(c); select(c.id); scheduleSave();
+}
+function delSel() { if (!selId) return; pushUndo(); plan.items = plan.items.filter(i => i.id !== selId); selId = null; render(); renderProps(); scheduleSave(); }
+
+// ---------- pointer ----------
+function pt(ev) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; }
+let drag = null, drawPreview = null;
+svg.addEventListener("pointerdown", ev => {
+  if (viewing) return;
+  const p = pt(ev), t = ev.target;
+  if (drawMode) {
+    pushUndo(); drawPreview = { x1: r2(snap(p.x)), y1: r2(snap(p.y)), x2: r2(snap(p.x)), y2: r2(snap(p.y)) };
+    drag = { mode: "draw" }; svg.setPointerCapture(ev.pointerId); render(); return;
+  }
+  const h = t.getAttribute && t.getAttribute("data-handle");
+  if (h && selId) { pushUndo(); drag = { mode: "handle", h, id: selId, start: p }; svg.setPointerCapture(ev.pointerId); return; }
+  const id = t.getAttribute && t.getAttribute("data-id");
+  if (id) {
+    const o = byId(id); selId = id; pushUndo();
+    drag = { mode: "move", id, start: p, orig: JSON.parse(JSON.stringify(o)), moved: false };
+    svg.setPointerCapture(ev.pointerId); render(); renderProps(); return;
+  }
+  select(null);
+});
+svg.addEventListener("pointermove", ev => {
+  if (!drag) return; const p = pt(ev);
+  if (drag.mode === "draw") {
+    let x2 = snap(p.x), y2 = snap(p.y);
+    if (Math.abs(x2 - drawPreview.x1) < Math.abs(y2 - drawPreview.y1)) x2 = drawPreview.x1; else y2 = drawPreview.y1;
+    drawPreview.x2 = r2(x2); drawPreview.y2 = r2(y2); render(); return;
+  }
+  const o = byId(drag.id); if (!o) return;
+  if (drag.mode === "move") {
+    const dx = snap(p.x - drag.start.x), dy = snap(p.y - drag.start.y);
+    if (dx || dy) drag.moved = true;
+    const g = drag.orig;
+    if (o.type === "wall") { o.x1 = r2(g.x1 + dx); o.y1 = r2(g.y1 + dy); o.x2 = r2(g.x2 + dx); o.y2 = r2(g.y2 + dy); }
+    else { o.x = r2(g.x + dx); o.y = r2(g.y + dy); }
+  } else if (drag.mode === "handle") {
+    const sx = r2(snap(p.x)), sy = r2(snap(p.y));
+    if (o.type === "wall") {
+      const fx = drag.h === "a" ? o.x2 : o.x1, fy = drag.h === "a" ? o.y2 : o.y1;
+      let nx = sx, ny = sy; if (Math.abs(nx - fx) < 0.25) nx = fx; if (Math.abs(ny - fy) < 0.25) ny = fy;
+      if (drag.h === "a") { o.x1 = nx; o.y1 = ny; } else { o.x2 = nx; o.y2 = ny; }
+    } else if (o.type === "door" || o.type === "window") {
+      const [dx, dy] = dirOf(o); o.len = r2(Math.max(0.3, (sx - o.x) * dx + (sy - o.y) * dy));
+    } else if (o.type === "box") { o.w = r2(Math.max(0.2, sx - o.x)); o.h = r2(Math.max(0.2, sy - o.y)); }
+  }
+  render();
+});
+function endDrag() {
+  if (!drag) return;
+  if (drag.mode === "draw") {
+    const d = drawPreview; drawPreview = null; drawMode = false; document.getElementById("t-wall").classList.remove("on");
+    if (d && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) >= 0.2) { const w = { id: nid(), type: "wall", ...d, t: 0.1 }; plan.items.push(w); selId = w.id; scheduleSave(); }
+    else undoStack.pop();
+  } else if (drag.mode === "move" && !drag.moved) undoStack.pop();
+  else scheduleSave();
+  drag = null; render(); renderProps();
+}
+svg.addEventListener("pointerup", endDrag); svg.addEventListener("pointercancel", endDrag);
+
+// ---------- toolbar ----------
+document.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => {
+  if (viewing) view(null);
+  const p = PRESETS[b.dataset.add]; pushUndo();
+  const o = { id: nid(), ...JSON.parse(JSON.stringify(p)) };
+  if (o.type === "box") { o.x = 7.2; o.y = 2.0; const n = plan.items.filter(i => i.type === "box" && i.kind === o.kind).length + 1; if (o.label === "W" || o.label === "D") o.label += n; }
+  else if (o.type === "door" || o.type === "window") { o.x = 7.0; o.y = 0; o.angle = 0; o.flip = 1; }
+  else if (o.type === "room") { o.x = 7.6; o.y = 2.2; }
+  plan.items.push(o); select(o.id); scheduleSave();
+}));
+document.getElementById("t-wall").addEventListener("click", e => { if (viewing) view(null); drawMode = !drawMode; e.currentTarget.classList.toggle("on", drawMode); selId = null; render(); renderProps(); });
+document.getElementById("t-undo").addEventListener("click", undo);
+function undo() { if (viewing) return; const s = undoStack.pop(); if (!s) return; plan = myPlan = JSON.parse(s); if (!byId(selId)) selId = null; render(); renderProps(); scheduleSave(); }
+const confirmCard = document.getElementById("confirm");
+document.getElementById("t-reset").addEventListener("click", () => { confirmCard.hidden = false; confirmCard.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+document.getElementById("c-no").addEventListener("click", () => { confirmCard.hidden = true; });
+document.getElementById("c-yes").addEventListener("click", () => { if (viewing) view(null); pushUndo(); const n = myPlan.notes, a = myPlan.author; plan = myPlan = startPlan(); plan.notes = n; plan.author = a; selId = null; confirmCard.hidden = true; render(); renderProps(); scheduleSave(); });
+notesEl.addEventListener("input", () => { if (viewing) return; myPlan.notes = notesEl.value; scheduleSave(); });
+const authorEl = document.getElementById("author");
+authorEl.addEventListener("input", () => { if (viewing) return; myPlan.author = authorEl.value.slice(0, 60); scheduleSave(); });
+authorEl.addEventListener("change", renderPick);
+
+document.addEventListener("keydown", e => {
+  if (viewing) return;
+  const tag = (e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+  const o = byId(selId); if (!o) return;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); delSel(); return; }
+  if (e.key === "r" || e.key === "R") { rotateSel(); return; }
+  const mv = { ArrowLeft: [-SNAP, 0], ArrowRight: [SNAP, 0], ArrowUp: [0, -SNAP], ArrowDown: [0, SNAP] }[e.key];
+  if (mv) { e.preventDefault(); pushUndo();
+    if (o.type === "wall") { o.x1 = r2(o.x1 + mv[0]); o.x2 = r2(o.x2 + mv[0]); o.y1 = r2(o.y1 + mv[1]); o.y2 = r2(o.y2 + mv[1]); }
+    else { o.x = r2(o.x + mv[0]); o.y = r2(o.y + mv[1]); }
+    render(); renderProps(); scheduleSave(); }
+});
+
+load();
+})();
+</script>
+</body>
+</html>

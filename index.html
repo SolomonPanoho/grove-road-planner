@@ -165,6 +165,11 @@ textarea { min-height: 90px; resize: vertical; }
       <textarea id="code-out" readonly hidden aria-label="Link to your plan" style="margin-top:8px;min-height:60px"></textarea>
       <p class="hint" id="code-msg2" role="status" style="margin-top:6px"></p>
     </div>
+    <div class="card" id="group-card">
+      <h2>Plans from the group</h2>
+      <p class="hint">Tap a name to look at their plan. Press Copy into my plan if you want to change it. Their plan stays the same.</p>
+      <div class="row" id="group-list"></div>
+    </div>
     <div class="card" id="others-card" hidden>
       <h2>Everyone's plans</h2>
       <label class="hint" for="pick">Each person has their own plan. Pick one to look at it. You can copy someone's plan into yours.</label>
@@ -509,6 +514,21 @@ document.getElementById("code-load").addEventListener("click", async () => {
   codeMsg.textContent = "Showing the plan. Press Copy into my plan to change it.";
 });
 window.addEventListener("hashchange", openFromLink);
+// Plans people sent to the group chat, added here by Claude so everyone can find them again.
+const GROUP_PLANS = [{"name": "Robert", "date": "26 Nov", "hash": "#p=znVbNjtMwEH4VyxdABCv-TbJHFnEEiUVwWO0hbd1ttGmD4rSoICTeAvE8vAlPwoydpE0TtquqUjOe-b7x_GXa73RHr0REZ_SK5q5wgkY0B_lDNbN1A4cNHuxsW5QNme3JdZlvF5Ys62pNAuaZI25eW7txq6ohz4Uh76odEbEwLxi5Kb5ZR9b5nswsycnSfiXzNam2DQPXBb26vY0j_HDNBApM3EW3_dE_DNNDvVcM1O3p2AHTCg7aBEkxDv7g68QoWGaC1Bu9ijOhowR8eqG3Jf6WsT5mSbiCs-z0MtHZJDPixHZQeUmzVI6MCVwWM6WCeMih1fFWCuUYGzlLvXCwCaZ1sAmWJiNjqwrS0GtrlCb0wUsHq2SpgRRUFqxemrR68cizgIqCY8wYSukVEDbWCZuRdio_EixOsfYqyo60ihnfz4FSQ91BlwQlD0rOpECnqI14RF1ZLIrNPfUICKdvHk4EAlZgtYtgP25ugvZXJ4DjJmqMZoQ4agc2c3QDVCDp6prISYAvo8EY0jaJA0CGEjKFF6Q4pTEUJqKLem9r1-TzB3jr3uiXnxU8Bfnzi3BFHu47anYpVUEsF1JDmy6iGmYupcb-VoM9jbUvJTC_5m5la0B7Ck8HaM5U8h-0HKMFztk0WpyiYXYl47hzMJNsiOYYfHrUowTfXb-v8EXgepxyMtkgc5ZnJrujz_L0ZGvUWd5UXxImVcfL8EXvacjAQgveg9NHwWIIznowtAX3gB6gsc5yMB8Yv9Bt7NhOgFdNaMvNypY73BsR7foiAjwOjdePov2iMTgdwsdxzrvA-Zb4FebWox-KymEdP1bb-Qqe4Tc4EHg7VelTCWkYVY6_iEb7XQoMZ3P8B3ADD9cHAytMZAHLz2Kl39k8dKgd7p3dLEJ2n3pJtHiFlXkKgXdxQ54QhoFkVdi6QGjyWWkB9LYqEU66c18cgMGahlxFz-mK76qy3MNfmoX1xUKK8hTcACqi19V6bet5kZfEfcnntgUw9Cgh_6aq83tL6qpatyYID3_4wAaui78_fzvyfrkseqoK70qmI_o6b1aBeffjHw"}, {"name": "Solomon", "date": "25 Nov", "hash": "#p=zdVNLbtswEL2KwDU7EH-i5GXbRZcFvOjCyIKxlViILAaS0SAoco4cqBfrcEZ0JMeFAHH45s3vafRH_BYbLcW92IgwdZMWUgS0t7GPpzgUP8MQjxHBAUE8OrHZ7UqZHuVAJwP0ndxdrnRU4NY4ASt4vi0SGGlBOTyYphitwDt2KA21Z3PpVQyRtYpc8Nm86TUVd0jWh9dAXUkHtmEvWTe9ZC4ya6lA-yQElJiQEAeORoXKzohPxdPIfFUKg_GuoakzRHJCWSOpWUCWkmC9JejAJ8xnsAGdRQPFNRXmSU36FCmVFMdueGwPglyzjNgO1Mn95cqP_VUuS-_TLNcEA6XPGnpzk0CSVTrXWBFsUgTHt06Kb_F0asd9F_pieg77lv0KR3bYodie4xge22KM8cQuC_Xs-xH6_iW8MtxgxjkiPDx80JVNZSw0WOtrOB-zBxUCXiED84hT3x2wR8EbC7RqvKfpxoMl_Q1JnZWLz-0wRxn6VBr5imJwiaR4CdOxHfFn-qXwpeviacE1_-Pqz1zctLRmjiRdkQ2-1JpcohS3yXZN1jSQn4n0U4upDWdkbfGY8GS5siAl2OsPbtJq87rUPI4Uh_G1Hadz2D9hhu80evH3vVD2UnnewCSlAuMuQZlvmHr39g8"}];
+const groupList = document.getElementById("group-list");
+GROUP_PLANS.forEach(g => {
+  const bt = document.createElement("button"); bt.type = "button";
+  bt.textContent = g.name + "'s plan (" + g.date + ")";
+  bt.addEventListener("click", async () => {
+    let p = null; try { p = await planFromText(g.hash); } catch (e) {}
+    if (!p) return;
+    view({ code: true, plan: p });
+    bannerT.textContent = "You're looking at " + g.name + "'s plan. Press Copy into my plan to change it. " + g.name + "'s plan won't change.";
+    document.querySelector(".board").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  groupList.append(bt);
+});
 
 // ---------- drawing ----------
 function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }

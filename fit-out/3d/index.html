@@ -753,7 +753,39 @@ function bench(b) {
   for (const cx of cushions) add(g, rbox(0.72, 0.06, D * 0.86, M.cushion, 0.025), cx, 0.48, 0);
   blob(g.position.x, g.position.z, L + 0.2, D + 0.2, 0, 0.35);
 }
-by((b) => b.kind === 'seat').forEach(bench);
+// Airport-style beam seating (like Alloyfold's Schumann seats Robert posted), with timber slat
+// seats and backs to match the timber bulkheads. Black steel frame, end arms only.
+function beamSeat(b) {
+  const g = new THREE.Group(); g.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); root.add(g);
+  if (b.y + b.h / 2 > 3.25) g.rotation.y = Math.PI; // face into the shop
+  const L = b.w, pitch = 0.6, n = Math.max(1, Math.floor((L - 0.1) / pitch)), sw = 0.5;
+  const x0 = -(n - 1) * pitch / 2, zc = 0.03;
+  add(g, box(n * pitch, 0.06, 0.08, M.blackSteel), 0, 0.3, zc - 0.06); // beam
+  const legX = n === 1 ? [0] : [-(n * pitch / 2 - 0.25), n * pitch / 2 - 0.25];
+  for (const lx of legX) {
+    add(g, box(0.06, 0.3, 0.06, M.blackSteel), lx, 0.15, zc - 0.06);
+    add(g, rbox(0.07, 0.03, 0.52, M.blackSteel, 0.01), lx, 0.015, zc - 0.02);
+  }
+  const lean = -0.22;
+  for (let i = 0; i < n; i++) {
+    const sx = x0 + i * pitch;
+    add(g, box(0.05, 0.1, 0.38, M.blackSteel), sx, 0.38, zc); // seat bracket
+    for (let k = 0; k < 5; k++) { const z = zc - 0.19 + k * 0.095; add(g, rbox(sw, 0.025, 0.08, M.wood, 0.008), sx, 0.45 - (k === 4 ? 0.008 : 0), z); }
+    const spine = box(0.04, 0.48, 0.025, M.blackSteel); spine.rotation.x = lean; add(g, spine, sx, 0.66, zc - 0.29);
+    for (let k = 0; k < 4; k++) {
+      const y = 0.55 + k * 0.095, slat = rbox(sw, 0.075, 0.025, M.wood, 0.008); slat.rotation.x = lean;
+      add(g, slat, sx, y, zc - 0.255 + (y - 0.66) * Math.tan(lean));
+    }
+  }
+  for (const s of [-1, 1]) { // end arms
+    const ax = s * (n * pitch / 2 - 0.03);
+    add(g, box(0.035, 0.26, 0.035, M.blackSteel), ax, 0.55, zc + 0.12);
+    add(g, box(0.035, 0.035, 0.42, M.blackSteel), ax, 0.4, zc - 0.03);
+    add(g, rbox(0.06, 0.03, 0.4, M.wood, 0.01), ax, 0.695, zc - 0.02);
+  }
+  blob(g.position.x, g.position.z, n * pitch + 0.2, 0.75, 0, 0.35);
+}
+by((b) => b.kind === 'seat').forEach(beamSeat);
 
 function foldingTable(b) {
   const g = new THREE.Group(); g.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); root.add(g);
@@ -1040,6 +1072,7 @@ const VIEWS = {
   2: { pos: [9.8, 1.6, 3.85], target: [3.4, 1.05, 1.35], fov: 54 },
   3: { pos: [8.1, 1.6, 0.9], target: [7.4, 0.95, 5.85], fov: 56 },
   4: { pos: [11.6, 17.5, -8.6], target: [7.4, -0.4, 3.3], fov: 40, birdseye: true },
+  5: { pos: [8.3, 1.2, 1.45], target: [10.0, 0.45, 0.3], fov: 62 }, // close-up of the window seats (checking only)
 };
 function setView(v) {
   camera.position.set(...v.pos); camera.fov = v.fov; camera.lookAt(new THREE.Vector3(...v.target)); camera.updateProjectionMatrix();

@@ -16,7 +16,7 @@
   --window: #4ea3ea; --door: #2e7d32; --sel: #f57c00;
   --wash: #cfe4fb; --wash-s: #1565c0; --dry: #ffe3c2; --dry-s: #d35400;
   --furn: #e6f4e8; --furn-s: #2e7d32; --vend: #fff6bf; --vend-s: #9a8a00;
-  --seat: #f2e6f7; --seat-s: #7b1fa2; --other: #eef1f4; --other-s: #78909c;
+  --seat: #fde4ec; --seat-s: #c2185b; --stack: #e7defb; --stack-s: #6a3fc8; --other: #eef1f4; --other-s: #78909c;
   --room: #7d8ea6;
   --f-body: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
   --f-head: "Space Grotesk", "Inter", -apple-system, Arial, sans-serif;
@@ -28,7 +28,7 @@
   --window: #5fb4ff; --door: #63c56a; --sel: #ffa040;
   --wash: #1d3a5e; --wash-s: #6db3ff; --dry: #4a3018; --dry-s: #ff9a4a;
   --furn: #1c3a24; --furn-s: #6fcf78; --vend: #3d3a12; --vend-s: #e0d050;
-  --seat: #3a2346; --seat-s: #cf8be8; --other: #233042; --other-s: #9fb0c6;
+  --seat: #45202f; --seat-s: #f48fb1; --stack: #2f2556; --stack-s: #b79dff; --other: #233042; --other-s: #9fb0c6;
   --room: #8fa2bb; color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0e1622; --panel: #162131; --fg: #e6edf6; --muted: #9fb0c6; --line: #2a3a50;
@@ -37,7 +37,7 @@
   --window: #5fb4ff; --door: #63c56a; --sel: #ffa040;
   --wash: #1d3a5e; --wash-s: #6db3ff; --dry: #4a3018; --dry-s: #ff9a4a;
   --furn: #1c3a24; --furn-s: #6fcf78; --vend: #3d3a12; --vend-s: #e0d050;
-  --seat: #3a2346; --seat-s: #cf8be8; --other: #233042; --other-s: #9fb0c6;
+  --seat: #45202f; --seat-s: #f48fb1; --stack: #2f2556; --stack-s: #b79dff; --other: #233042; --other-s: #9fb0c6;
   --room: #8fa2bb; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -92,6 +92,9 @@ textarea { min-height: 90px; resize: vertical; }
 .k-dryer, .k-dryerstack { fill: var(--dry); stroke: var(--dry-s); }
 .k-table { fill: var(--furn); stroke: var(--furn-s); }
 .k-seat { fill: var(--seat); stroke: var(--seat-s); }
+.k-stack { fill: var(--stack); stroke: var(--stack-s); }
+.sl { paint-order: stroke; stroke: var(--stack); stroke-width: 0.08px; stroke-linejoin: round; }
+.stackline { stroke: var(--stack-s); stroke-width: 0.02; stroke-dasharray: 0.06 0.04; pointer-events: none; }
 .k-vending, .k-kiosk { fill: var(--vend); stroke: var(--vend-s); }
 .k-other { fill: var(--other); stroke: var(--other-s); }
 .bl { fill: var(--fg); font-size: 0.2px; font-weight: 700; font-family: var(--f-body); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
@@ -132,6 +135,7 @@ textarea { min-height: 90px; resize: vertical; }
     <button data-add="d14" type="button"><i class="sw" style="background:var(--dry);border-color:var(--dry-s)"></i>Dryer 2 × 14 kg</button>
     <button data-add="d21" type="button"><i class="sw" style="background:var(--dry);border-color:var(--dry-s)"></i>Dryer 21 kg</button>
     <button data-add="d34" type="button"><i class="sw" style="background:var(--dry);border-color:var(--dry-s)"></i>Dryer 34 kg</button>
+    <button data-add="st14" type="button"><i class="sw" style="background:var(--stack);border-color:var(--stack-s)"></i>Stacker: dryer on washer 14 kg</button>
   </div>
   <div class="grp">
     <button data-add="table" type="button">Folding table</button>
@@ -218,6 +222,7 @@ const PRESETS = {
   w18: { type: "box", kind: "washer", w: 0.8, h: 1.05, label: "W", sub: "18 kg" },
   w28: { type: "box", kind: "washer", w: 0.9, h: 1.1, label: "W", sub: "28 kg" },
   d14: { type: "box", kind: "dryerstack", w: 0.8, h: 1.15, label: "D", sub: "2 × 14 kg" },
+  st14: { type: "box", kind: "stack", w: 0.85, h: 1.05, label: "D/W", sub: "14 kg/14 kg" },
   d21: { type: "box", kind: "dryer", w: 0.9, h: 1.2, label: "D", sub: "21 kg" },
   d34: { type: "box", kind: "dryer", w: 1.0, h: 1.35, label: "D", sub: "34 kg" },
   table: { type: "box", kind: "table", w: 1.8, h: 0.75, label: "Folding table", sub: "" },
@@ -232,7 +237,7 @@ const PRESETS = {
   window: { type: "window", len: 1.5 },
   room: { type: "room", text: "Room" },
 };
-const KIND_NAMES = { washer: "Washer", dryer: "Dryer", dryerstack: "Stacked dryers", table: "Folding table", seat: "Seats", vending: "Vending machine", kiosk: "Touchscreen", other: "Box" };
+const KIND_NAMES = { washer: "Washer", dryer: "Dryer", dryerstack: "Stacked dryers", stack: "Stacker (dryer on top, washer below)", table: "Folding table", seat: "Seats", vending: "Vending machine", kiosk: "Touchscreen", other: "Box" };
 const DOOR_NAMES = { hinged: "Door", sliding: "Sliding door", double: "Double doors", opening: "Opening (no door)" };
 
 let uid = 1; const nid = () => "i" + (uid++) + Math.random().toString(36).slice(2, 6);
@@ -340,7 +345,9 @@ function cleanPlan(p) {
     if (!o || !["wall", "door", "window", "box", "room"].includes(o.type)) continue;
     const c = { id: String(o.id || nid()).slice(0, 40), type: o.type };
     for (const k of NUMS) if (o[k] != null) { const n = Number(o[k]); if (isFinite(n)) c[k] = n; }
-    if (o.type === "box") { c.kind = KIND_NAMES[o.kind] ? o.kind : "other"; c.label = String(o.label || "").slice(0, 40); c.sub = String(o.sub || "").slice(0, 40); }
+    if (o.type === "box") { c.kind = KIND_NAMES[o.kind] ? o.kind : "other"; c.label = String(o.label || "").slice(0, 40); c.sub = String(o.sub || "").slice(0, 40);
+      const m = c.kind === "dryerstack" && /^\s*W(\d+)\s*\+\s*D(\d+)\s*$/i.exec(c.label);
+      if (m) { const kg = (c.sub.match(/\d+\s*kg/gi) || []).map(k => k.replace(/\s+/, " ")); c.kind = "stack"; c.label = "D" + m[2] + "/W" + m[1]; c.sub = (kg[1] || "14 kg") + "/" + (kg[0] || "14 kg"); } }
     if (o.type === "door") c.kind = DOOR_NAMES[o.kind] ? o.kind : "hinged";
     if (o.type === "room") c.text = String(o.text || "").slice(0, 40);
     items.push(c);
@@ -544,7 +551,7 @@ function render() {
   for (let x = 0; x <= 15; x++) { const t = el("text", { x, y: -0.35, class: "ruler", "text-anchor": "middle" }, bg); t.textContent = x + " m"; }
   for (let y = 0; y <= 6; y++) { const t = el("text", { x: -0.35, y: y + 0.07, class: "ruler", "text-anchor": "end" }, bg); t.textContent = y; }
 
-  const layers = { room: el("g", {}, svg), box: el("g", {}, svg), wall: el("g", {}, svg), win: el("g", {}, svg), door: el("g", {}, svg), hit: el("g", {}, svg), sel: el("g", {}, svg) };
+  const layers = { room: el("g", {}, svg), box: el("g", {}, svg), wall: el("g", {}, svg), win: el("g", {}, svg), door: el("g", {}, svg), lab: el("g", {}, svg), hit: el("g", {}, svg), sel: el("g", {}, svg) };
   const ordered = [...plan.items];
   for (const o of ordered) {
     if (o.type === "room") {
@@ -554,8 +561,15 @@ function render() {
     } else if (o.type === "box") {
       el("rect", { x: o.x, y: o.y, width: o.w, height: o.h, rx: 0.04, class: "box k-" + o.kind }, layers.box);
       const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-      if (o.label) { const t = el("text", { x: cx, y: o.sub ? cy - 0.09 : cy, class: "bl" }, layers.box); t.textContent = o.label; if (o.w < 0.75) t.setAttribute("font-size", "0.16px"); }
-      if (o.sub) { const t = el("text", { x: cx, y: cy + 0.13, class: "bs" }, layers.box); t.textContent = o.sub; }
+      if (o.kind === "stack") {
+        const [dl, wl] = stackParts(o.label), [dk, wk] = stackParts(o.sub), fs = o.w < 0.75 ? "0.13px" : "0.15px";
+        el("line", { x1: o.x + 0.05, y1: cy, x2: o.x + o.w - 0.05, y2: cy, class: "stackline" }, layers.box);
+        [[dl, "Dryer " + dk, o.y + o.h * 0.25], [wl, "Washer " + wk, o.y + o.h * 0.75]].forEach(([n, k, y]) => {
+          const t = el("text", { x: cx, y: y - 0.05, class: "bl sl", style: "font-size:" + fs }, layers.lab); t.textContent = n;
+          const u = el("text", { x: cx, y: y + 0.09, class: "bs sl", style: "font-size:0.095px" }, layers.lab); u.textContent = k.trim();
+        });
+      } else if (o.label) { const t = el("text", { x: cx, y: o.sub ? cy - 0.09 : cy, class: "bl" }, layers.box); t.textContent = o.label; if (o.w < 0.75) t.setAttribute("font-size", "0.16px"); }
+      if (o.sub && o.kind !== "stack") { const t = el("text", { x: cx, y: cy + 0.13, class: "bs" }, layers.box); t.textContent = o.sub; }
       el("rect", { x: o.x, y: o.y, width: o.w, height: o.h, class: "hit", "data-id": o.id }, layers.hit);
     } else if (o.type === "wall") {
       el("line", { x1: o.x1, y1: o.y1, x2: o.x2, y2: o.y2, class: "wall", "stroke-width": o.t }, layers.wall);
@@ -627,6 +641,7 @@ function drawSelection(g) {
   for (const [k, x, y] of endHandles(o)) el("circle", { cx: x, cy: y, r: 0.13, class: "handle", "data-handle": k }, g);
 }
 
+function stackParts(t) { const a = String(t || "").split("/"); return [(a[0] || "").trim(), (a[1] || "").trim()]; }
 function renderCounts() {
   const c = { washer: 0, dryers: 0, kg: {} };
   let w = [], d = [];
@@ -634,6 +649,7 @@ function renderCounts() {
     if (o.kind === "washer") w.push(o.sub || "washer");
     if (o.kind === "dryer") d.push(o.sub || "dryer");
     if (o.kind === "dryerstack") { d.push("14 kg"); d.push("14 kg"); }
+    if (o.kind === "stack") { const [dk, wk] = stackParts(o.sub); d.push(dk || "dryer"); w.push(wk || "washer"); }
   }
   const tally = arr => arr.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {});
   const box = document.getElementById("counts"); box.textContent = "";
@@ -671,7 +687,8 @@ function renderProps() {
   const f = document.createElement("div"); f.className = "fields";
   if (o.type === "box") {
     pTitle.textContent = KIND_NAMES[o.kind] || "Box";
-    f.append(field("Name", "label", o.label, { text: true }), field("Size note", "sub", o.sub, { text: true }),
+    const st = o.kind === "stack";
+    f.append(field(st ? "Numbers: dryer/washer (e.g. D8/W5)" : "Name", "label", o.label, { text: true, full: st }), field(st ? "Sizes: dryer/washer (e.g. 14 kg/14 kg)" : "Size note", "sub", o.sub, { text: true, full: st }),
       field("Width (m)", "w", o.w, { min: 0.2 }), field("Depth (m)", "h", o.h, { min: 0.2 }),
       field("From left (m)", "x", o.x), field("From front (m)", "y", o.y),
       field("Type", "kind", o.kind, { full: true, select: Object.entries(KIND_NAMES) }));
@@ -781,7 +798,8 @@ document.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click",
   if (viewing) view(null);
   const p = PRESETS[b.dataset.add]; pushUndo();
   const o = { id: nid(), ...JSON.parse(JSON.stringify(p)) };
-  if (o.type === "box") { o.x = 7.2; o.y = 2.0; const n = plan.items.filter(i => i.type === "box" && i.kind === o.kind).length + 1; if (o.label === "W" || o.label === "D") o.label += n; }
+  if (o.type === "box") { o.x = 7.2; o.y = 2.0; const n = plan.items.filter(i => i.type === "box" && i.kind === o.kind).length + 1; if (o.label === "W" || o.label === "D") o.label += n;
+    if (o.kind === "stack") { const nums = pre => Math.max(0, ...plan.items.filter(i => i.type === "box").flatMap(i => (String(i.label).match(new RegExp("\\b" + pre + "(\\d+)", "g")) || []).map(x => +x.slice(1)))) + 1; o.label = "D" + nums("D") + "/W" + nums("W"); } }
   else if (o.type === "door" || o.type === "window") { o.x = 7.0; o.y = 0; o.angle = 0; o.flip = 1; }
   else if (o.type === "room") { o.x = 7.6; o.y = 2.2; }
   plan.items.push(o); select(o.id); scheduleSave();

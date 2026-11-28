@@ -452,7 +452,7 @@ const M = {
   door: new THREE.MeshStandardMaterial({ color: '#f1f1ee', roughness: 0.55 }),
   greyShelf: new THREE.MeshStandardMaterial({ color: '#8e959c', metalness: 0.6, roughness: 0.45 }),
   card: new THREE.MeshStandardMaterial({ color: '#b38b5d', roughness: 0.9 }),
-  pot: new THREE.MeshStandardMaterial({ color: '#d8d3cb', roughness: 0.85 }),
+  pot: new THREE.MeshStandardMaterial({ color: '#2b2d31', roughness: 0.62, metalness: 0.1 }),
   soil: new THREE.MeshStandardMaterial({ color: '#3a2d22', roughness: 1 }),
   gas: new THREE.MeshStandardMaterial({ color: '#e8b80f', roughness: 0.5, metalness: 0.2 }),
   duct: new THREE.MeshStandardMaterial({ color: '#c9ced3', metalness: 0.9, roughness: 0.35 }),
@@ -740,16 +740,25 @@ function slatBand(x0, x1, z, dir, y0, y1) {
   for (let i = 0; i < n; i++) { m4.makeTranslation(x0 + off + sw / 2 + i * (sw + gap), (y0 + y1) / 2, z + dir * 0.022); inst.setMatrixAt(i, m4); }
   root.add(inst);
   add(root, box(len, 0.02, 0.05, M.woodDark), (x0 + x1) / 2, y0 - 0.01, z + dir * 0.025);
+  // warm LED strip along the front underside of the bulkhead (premium look), washing light down the machine fronts
+  const led = new THREE.Mesh(new THREE.BoxGeometry(len - 0.06, 0.006, 0.014), ledMat); led.position.set((x0 + x1) / 2, y0 - 0.023, z + dir * 0.042); root.add(led);
+  const nl = Math.max(2, Math.round(len / 1.4));
+  for (let i = 0; i < nl; i++) { const lx = x0 + (i + 0.5) * len / nl; const l = new THREE.SpotLight('#ffdcb4', 2.6, 0, 1.25, 1, 2); l.position.set(lx, y0 - 0.04, z + dir * 0.06); l.target.position.set(lx, 0.6, z + dir * 0.75); root.add(l); root.add(l.target); }
 }
+const ledMat = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffdcb4', emissiveIntensity: 7 });
 slatBand(3.62 + 0.06, 10.44, 4.75 - 0.06, -1, 1.98, H); // above the dryer row
 slatBand(2.96, 7.5 - 0.06, 1.25 + 0.06, 1, 2.0, H); // above the washer + dryer stacks
 
+const dlEmit0 = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff6e8', emissiveIntensity: 6 });
 /* -------------------------------------------------------- navy wall logo */
 {
   const [fins, dots] = await Promise.all([loadImg(ASSETS.fins), loadImg(ASSETS.dots)]);
   const t = canvasTex(1024, 1024, (g) => { g.drawImage(fins, 0, 0, 1024, 1024); g.drawImage(dots, 0, 0, 1024, 1024); });
-  const logo = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
-  logo.rotation.y = Math.PI / 2; logo.position.set(1.605, 2.08, 2.36); root.add(logo);
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.55 }));
+  logo.rotation.y = Math.PI / 2; logo.position.set(1.64, 2.08, 2.36); logo.castShadow = true; root.add(logo); // stands 4 cm off the wall, backlit
+  const haloTex = canvasTex(256, 256, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(150,190,255,0.9)'); gr.addColorStop(0.45, 'rgba(90,140,235,0.35)'); gr.addColorStop(1, 'rgba(40,80,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.0), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })); halo.rotation.y = Math.PI / 2; halo.position.set(1.603, 2.08, 2.36); halo.userData.noReflect = true; root.add(halo);
+  for (const wz of [1.3, 2.36, 3.45]) { const w = new THREE.SpotLight('#fff0dc', 3.2, 0, 0.55, 0.9, 2); w.position.set(2.05, H - 0.05, wz); w.target.position.set(1.54, 0.9, wz); root.add(w); root.add(w.target); const e = new THREE.Mesh(new THREE.CircleGeometry(0.035, 24), dlEmit0); e.rotation.x = Math.PI / 2; e.position.set(2.05, H - 0.006, wz); root.add(e); }
   const txt = canvasTex(2048, 256, (g) => { g.fillStyle = '#fff'; g.font = FONT(150, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '18px'; g.fillText('WASH & WHIRL', 1024, 130); });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.169), new THREE.MeshStandardMaterial({ map: txt, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
   sign.position.set(2.28, 2.2, 0.623); root.add(sign);
@@ -897,9 +906,9 @@ by((b) => b.kind === 'kiosk').forEach(kiosk);
 // plants
 const leafGeo = (() => { const gg = new THREE.PlaneGeometry(1, 1, 2, 8); const p = gg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5; const x = p.getX(i); p.setX(i, x * Math.sin(Math.PI * Math.min(1, y * 1.05)) * 0.9); p.setY(i, y); p.setZ(i, -y * y * 0.45 + Math.abs(x) * 0.12); } gg.computeVertexNormals(); return gg; })();
 const leafMats = ['#2f6b2f', '#3d7f34', '#285a2a', '#4a8a3b'].map((c) => new THREE.MeshStandardMaterial({ color: c, map: leafTex, roughness: 0.45, side: THREE.DoubleSide }));
-function plant(x, z, s = 1, potH = 0.42) {
+function plant(x, z, s = 1, potH = 0.55) {
   const g = new THREE.Group(); g.position.set(x, 0, z); root.add(g);
-  const pot = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.2 * s, 0.15 * s, potH, 32), M.pot)); add(g, pot, 0, potH / 2, 0);
+  const pot = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.19 * s, 0.17 * s, potH, 40), M.pot)); add(g, pot, 0, potH / 2, 0);
   add(g, new THREE.Mesh(new THREE.CircleGeometry(0.19 * s, 24), M.soil), 0, potH - 0.02, 0).rotation.x = -Math.PI / 2;
   const n = Math.round(22 * s);
   for (let i = 0; i < n; i++) {
@@ -914,9 +923,8 @@ function plant(x, z, s = 1, potH = 0.42) {
   blob(x, z, 0.5 * s, 0.5 * s, 0, 0.35);
 }
 plant(7.8, 0.38, 1.2);
-plant(11.0, 0.36, 0.9, 0.36);
 plant(14.75, 4.0, 1.15);
-plant(12.45, 3.8, 0.9, 0.36);
+plant(12.45, 3.8, 0.95);
 { // small plant on the folding table
   const g = new THREE.Group(); root.add(g); g.position.set(11.6, 0.9, 1.93);
   add(g, shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.14, 24), M.pot)), 0, 0.07, 0);
@@ -1120,7 +1128,7 @@ poster(14.45, 1.45, 4.3, Math.PI, 0.6, 0.84, (c, w, h) => {
   c.fillStyle = '#667085'; c.font = FONT(26, 700); c.fillText('Free Wi-Fi · Open 7am to 10pm', w / 2, h - 40);
 });
 poster(7.565, 1.5, 0.62, Math.PI / 2, 0.5, 0.7, (c, w, h) => {
-  c.fillStyle = '#0a49ba'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = FONT(56); c.fillText('FREE', w / 2, 170); c.fillText('WI-FI', w / 2, 240);
+  c.fillStyle = '#0b2b70'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = FONT(56); c.fillText('FREE', w / 2, 170); c.fillText('WI-FI', w / 2, 240);
   c.strokeStyle = '#fff'; c.lineWidth = 16; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(w / 2, 450, 40 + i * 45, -2.4, -0.74); c.stroke(); } c.beginPath(); c.arc(w / 2, 450, 14, 0, 7); c.fill();
   c.font = FONT(30, 700); c.fillText('Wash & Whirl Guest', w / 2, 520);
 });
